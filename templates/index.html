@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPY Predictor — Quant Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:       #080C10;
+  --surf:     #0E1318;
+  --surf2:    #141B22;
+  --border:   rgba(255,255,255,0.07);
+  --border2:  rgba(255,255,255,0.13);
+  --accent:   #00E5A0;
+  --blue:     #00B8FF;
+  --red:      #FF4D6A;
+  --amber:    #FFB340;
+  --text:     #E8EDF2;
+  --muted:    #6B7A8D;
+  --mono:     'DM Mono', monospace;
+  --display:  'Syne', sans-serif;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(0,229,160,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,229,160,0.02) 1px, transparent 1px);
+  background-size: 44px 44px;
+  pointer-events: none; z-index: 0;
+}
+
+/* ── LAYOUT ── */
+.page { position: relative; z-index: 1; max-width: 1160px; margin: 0 auto; padding: 0 24px 48px; }
+
+/* ── HEADER ── */
+header {
+  position: sticky; top: 0; z-index: 200;
+  background: rgba(8,12,16,0.9);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+.header-inner {
+  max-width: 1160px; margin: 0 auto; padding: 0 24px;
+  height: 52px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.logo { font-family: var(--display); font-size: 17px; font-weight: 800; letter-spacing: -0.5px; }
+.logo em { font-style: normal; color: var(--accent); }
+.header-right { display: flex; align-items: center; gap: 12px; }
+
+.pill {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 11px; color: var(--muted);
+  border: 1px solid var(--border);
+  padding: 5px 12px; border-radius: 100px;
+}
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.dot.loading { background: var(--amber); animation: blink 0.8s infinite; }
+.dot.error   { background: var(--red); }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+.btn {
+  font-family: var(--mono); font-size: 11px;
+  color: var(--muted); background: transparent;
+  border: 1px solid var(--border2); border-radius: 6px;
+  padding: 5px 14px; cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.btn:hover { color: var(--text); border-color: var(--accent); background: rgba(0,229,160,0.05); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.primary { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.btn.primary:hover { background: #00ffb3; }
+
+/* ── HERO ── */
+.hero { padding: 48px 0 28px; animation: up .5s ease both; }
+.eyebrow { font-size: 10px; color: var(--accent); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 12px; }
+.hero h1 {
+  font-family: var(--display); font-size: clamp(30px,5vw,50px);
+  font-weight: 800; line-height: 1.05; letter-spacing: -1.5px; margin-bottom: 14px;
+}
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero p { color: var(--muted); max-width: 540px; font-size: 13px; }
+
+/* ── ERROR BANNER ── */
+.error-banner {
+  display: none;
+  background: rgba(255,77,106,0.08);
+  border: 1px solid rgba(255,77,106,0.25);
+  border-radius: 8px; padding: 12px 16px;
+  color: var(--red); font-size: 12px; margin-bottom: 16px;
+}
+
+/* ── SKELETON LOADER ── */
+.skeleton {
+  background: linear-gradient(90deg, var(--surf) 25%, var(--surf2) 50%, var(--surf) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+  border-radius: 6px;
+}
+@keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+/* ── METRICS ── */
+.metrics {
+  display: grid; grid-template-columns: repeat(5,1fr); gap: 12px;
+  margin: 24px 0; animation: up .5s .08s ease both;
+}
+.metric-card {
+  background: var(--surf); border: 1px solid var(--border);
+  border-radius: 10px; padding: 18px 18px 14px; position: relative; overflow: hidden;
+  transition: border-color .2s;
+}
+.metric-card:hover { border-color: var(--border2); }
+.metric-card::after { content:''; position:absolute; top:0;left:0;right:0;height:2px; }
+.metric-card.green::after  { background: var(--accent); }
+.metric-card.blue::after   { background: var(--blue); }
+.metric-card.red::after    { background: var(--red); }
+.metric-card.amber::after  { background: var(--amber); }
+.metric-card.neutral::after{ background: var(--muted); }
+
+.metric-label { font-size: 10px; color: var(--muted); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 8px; }
+.metric-value { font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: -.5px; line-height: 1; margin-bottom: 4px; }
+.metric-value.green  { color: var(--accent); }
+.metric-value.blue   { color: var(--blue); }
+.metric-value.red    { color: var(--red); }
+.metric-value.amber  { color: var(--amber); }
+.metric-value.neutral{ color: var(--text); }
+.metric-sub { font-size: 10px; color: var(--muted); }
+.metric-skel { height: 24px; margin-bottom: 4px; }
+
+/* ── PANELS ── */
+.row   { display: grid; gap: 12px; margin-bottom: 12px; }
+.row-2 { grid-template-columns: 2fr 1fr; }
+.row-2b{ grid-template-columns: 1.3fr 1fr; }
+.row-1 { grid-template-columns: 1fr; }
+
+.panel {
+  background: var(--surf); border: 1px solid var(--border);
+  border-radius: 10px; padding: 22px 24px;
+  animation: up .5s .15s ease both;
+}
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px;
+}
+.panel-title { font-family: var(--display); font-size: 13px; font-weight: 600; }
+.badge {
+  font-size: 10px; padding: 3px 9px; border-radius: 100px; letter-spacing: .4px;
+}
+.badge.green  { background: rgba(0,229,160,.1); color: var(--accent); border: 1px solid rgba(0,229,160,.2); }
+.badge.blue   { background: rgba(0,184,255,.1); color: var(--blue);   border: 1px solid rgba(0,184,255,.2); }
+.badge.muted  { background: rgba(255,255,255,.05); color: var(--muted); border: 1px solid var(--border); }
+.badge.amber  { background: rgba(255,179,64,.1); color: var(--amber); border: 1px solid rgba(255,179,64,.2); }
+
+.chart-wrap { position: relative; }
+.chart-wrap.tall  { height: 240px; }
+.chart-wrap.short { height: 190px; }
+
+/* ── CORRELATION BARS ── */
+.corr-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 0; border-bottom: 1px solid var(--border);
+}
+.corr-row:last-child { border-bottom: none; }
+.corr-name { min-width: 90px; font-size: 11px; }
+.corr-sub  { font-size: 10px; color: var(--muted); }
+.corr-track { flex:1; height: 4px; background: var(--surf2); border-radius: 2px; }
+.corr-fill  { height: 100%; border-radius: 2px; transition: width .9s ease; width: 0; }
+.corr-fill.pos { background: var(--accent); }
+.corr-fill.neg { background: var(--red); }
+.corr-num { min-width: 42px; text-align: right; font-size: 11px; }
+.corr-num.pos { color: var(--accent); }
+.corr-num.neg { color: var(--red); }
+.pval-tag { font-size: 9px; padding: 1px 5px; border-radius: 3px; margin-left: 4px; }
+.pval-sig { background: rgba(0,229,160,.1); color: var(--accent); }
+.pval-ns  { background: rgba(107,122,141,.12); color: var(--muted); }
+
+/* ── FEATURE TOGGLES ── */
+.toggle-grid {
+  display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-top: 14px;
+}
+.toggle-item {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--surf2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 9px 12px; cursor: pointer;
+  transition: border-color .2s, background .2s; user-select: none;
+}
+.toggle-item.on { border-color: rgba(0,229,160,.35); background: rgba(0,229,160,.05); }
+.t-label { font-size: 11px; color: var(--text); }
+.t-switch {
+  width: 28px; height: 16px; border-radius: 8px;
+  background: var(--surf); border: 1px solid var(--border2);
+  position: relative; transition: background .2s; flex-shrink: 0;
+}
+.toggle-item.on .t-switch { background: var(--accent); border-color: var(--accent); }
+.t-switch::after {
+  content:''; position:absolute; top:2px;left:2px;
+  width:10px;height:10px; border-radius:50%;
+  background: var(--muted); transition: transform .2s, background .2s;
+}
+.toggle-item.on .t-switch::after { transform: translateX(12px); background: #fff; }
+.run-row { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
+.run-hint { font-size: 11px; color: var(--muted); }
+
+/* ── SIGNALS TABLE ── */
+.sig-table { width: 100%; border-collapse: collapse; }
+.sig-table th {
+  font-size: 10px; color: var(--muted); letter-spacing: 1px;
+  text-transform: uppercase; padding: 0 0 10px; text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.sig-table td { padding: 9px 0; font-size: 12px; border-bottom: 1px solid var(--border); }
+.sig-table tr:last-child td { border-bottom: none; }
+.buy  { color: var(--accent); }
+.sell { color: var(--red); }
+.pos  { color: var(--accent); }
+.neg  { color: var(--red); }
+.dim  { color: var(--muted); }
+
+/* ── OLS SUMMARY ── */
+.ols-wrap {
+  background: var(--surf2); border-radius: 8px; padding: 16px;
+  overflow-x: auto; max-height: 320px; overflow-y: auto;
+}
+.ols-wrap pre {
+  font-family: var(--mono); font-size: 11px; color: var(--muted);
+  white-space: pre; line-height: 1.55;
+}
+
+/* ── FOOTER ── */
+footer {
+  border-top: 1px solid var(--border); padding: 20px 0; margin-top: 32px;
+  display: flex; justify-content: space-between; font-size: 11px; color: var(--muted);
+}
+footer em { color: var(--accent); font-style: normal; }
+
+/* ── ANIMATIONS ── */
+@keyframes up { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+
+/* ── RESPONSIVE ── */
+@media(max-width:900px){
+  .metrics { grid-template-columns: repeat(3,1fr); }
+  .row-2, .row-2b { grid-template-columns: 1fr; }
+  .toggle-grid { grid-template-columns: repeat(2,1fr); }
+}
+@media(max-width:560px){
+  .metrics { grid-template-columns: repeat(2,1fr); }
+  .toggle-grid { grid-template-columns: 1fr 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="logo">SPY<em>.</em>PRED</div>
+    <div class="header-right">
+      <div class="pill">
+        <div class="dot loading" id="statusDot"></div>
+        <span id="statusText">loading data…</span>
+      </div>
+      <button class="btn" id="refreshBtn" onclick="refreshData()" disabled>↺ refresh</button>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+
+  <section class="hero">
+    <p class="eyebrow">Multi-Index OLS Regression · yfinance data</p>
+    <h1>Predicting <em>SPY</em><br>from world indices</h1>
+    <p>An OLS regression model trained on Nikkei, DAX, HSI, CAC40 and other global indices to forecast next-day SPY open movement. Signal-based strategy vs buy-and-hold.</p>
+  </section>
+
+  <div class="error-banner" id="errorBanner"></div>
+
+  <!-- METRICS -->
+  <div class="metrics" id="metricsRow">
+    <div class="metric-card green">
+      <div class="metric-label">Sharpe Ratio</div>
+      <div class="metric-value green skeleton metric-skel" id="m-sharpe"></div>
+      <div class="metric-sub">annualized · test set</div>
+    </div>
+    <div class="metric-card blue">
+      <div class="metric-label">Adj. R²</div>
+      <div class="metric-value blue skeleton metric-skel" id="m-r2"></div>
+      <div class="metric-sub">test set fit</div>
+    </div>
+    <div class="metric-card red">
+      <div class="metric-label">Max Drawdown</div>
+      <div class="metric-value red skeleton metric-skel" id="m-mdd"></div>
+      <div class="metric-sub">signal strategy</div>
+    </div>
+    <div class="metric-card neutral">
+      <div class="metric-label">RMSE</div>
+      <div class="metric-value neutral skeleton metric-skel" id="m-rmse"></div>
+      <div class="metric-sub">test set error</div>
+    </div>
+    <div class="metric-card amber">
+      <div class="metric-label">Dir. Accuracy</div>
+      <div class="metric-value amber skeleton metric-skel" id="m-acc"></div>
+      <div class="metric-sub">signal correct %</div>
+    </div>
+  </div>
+
+  <!-- RETURN CHART + CORRELATION -->
+  <div class="row row-2">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Predicted vs Actual SPY Returns</span>
+        <span class="badge blue" id="testSizeBadge">test set</span>
+      </div>
+      <div class="chart-wrap tall"><canvas id="returnChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Feature correlations</span>
+        <span class="badge muted">with SPY</span>
+      </div>
+      <div id="corrList"><div class="skeleton" style="height:180px;border-radius:6px;"></div></div>
+    </div>
+  </div>
+
+  <!-- WEALTH + SIGNALS -->
+  <div class="row row-2b">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Cumulative wealth</span>
+        <span class="badge green">signal vs buy-and-hold</span>
+      </div>
+      <div class="chart-wrap short"><canvas id="wealthChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Recent signals</span>
+        <span class="badge muted">last 10 days</span>
+      </div>
+      <div id="signalTable"><div class="skeleton" style="height:160px;border-radius:6px;"></div></div>
+    </div>
+  </div>
+
+  <!-- FEATURE TOGGLES -->
+  <div class="panel row-1" style="animation-delay:.22s">
+    <div class="panel-head">
+      <span class="panel-title">Feature selection</span>
+      <span class="badge amber">re-run model</span>
+    </div>
+    <p style="color:var(--muted);font-size:11px;margin-bottom:4px;">Toggle which world indices are included as predictors. Hit <strong style="color:var(--text)">run model</strong> to re-fit the OLS regression.</p>
+    <div class="toggle-grid" id="toggleGrid"></div>
+    <div class="run-row">
+      <button class="btn primary" id="runBtn" onclick="runWithFeatures()">run model</button>
+      <span class="run-hint" id="runHint"></span>
+    </div>
+  </div>
+
+  <!-- OLS SUMMARY -->
+  <div class="panel" style="animation-delay:.28s;margin-top:12px;">
+    <div class="panel-head">
+      <span class="panel-title">OLS model summary</span>
+      <span class="badge muted">statsmodels output</span>
+    </div>
+    <div class="ols-wrap">
+      <pre id="olsSummary">Loading model summary…</pre>
+    </div>
+  </div>
+
+  <footer>
+    <div>Built with <em>statsmodels</em> · <em>pandas</em> · <em>yfinance</em> · <em>Flask</em></div>
+    <div>Live data · not financial advice</div>
+  </footer>
+
+</div>
+
+<script>
+// ── CHART DEFAULTS ────────────────────────────────────────────────────────
+Chart.defaults.font.family = "'DM Mono', monospace";
+Chart.defaults.font.size   = 11;
+Chart.defaults.color       = '#6B7A8D';
+
+let returnChart = null;
+let wealthChart = null;
+
+const ALL_FEATURES = [
+  { key: 'spy_lag1', label: 'SPY Lag-1' },
+  { key: 'nikkei',   label: 'Nikkei 225' },
+  { key: 'hsi',      label: 'Hang Seng'  },
+  { key: 'dax',      label: 'DAX'        },
+  { key: 'cac40',    label: 'CAC 40'     },
+  { key: 'aord',     label: 'All Ords'   },
+  { key: 'sp500',    label: 'S&P 500'    },
+  { key: 'dji',      label: 'Dow Jones'  },
+  { key: 'nasdaq',   label: 'NASDAQ'     },
+];
+
+const state = { features: new Set(ALL_FEATURES.map(f => f.key)) };
+
+// ── TOGGLE GRID ───────────────────────────────────────────────────────────
+function buildToggles() {
+  const grid = document.getElementById('toggleGrid');
+  grid.innerHTML = '';
+  ALL_FEATURES.forEach(f => {
+    const on  = state.features.has(f.key);
+    const el  = document.createElement('div');
+    el.className = 'toggle-item' + (on ? ' on' : '');
+    el.dataset.key = f.key;
+    el.innerHTML = `<span class="t-label">${f.label}</span><div class="t-switch"></div>`;
+    el.addEventListener('click', () => {
+      if (state.features.has(f.key)) {
+        if (state.features.size <= 1) return; // keep at least 1
+        state.features.delete(f.key);
+        el.classList.remove('on');
+      } else {
+        state.features.add(f.key);
+        el.classList.add('on');
+      }
+      document.getElementById('runHint').textContent =
+        `${state.features.size} feature${state.features.size > 1 ? 's' : ''} selected`;
+    });
+    grid.appendChild(el);
+  });
+}
+
+// ── STATUS ────────────────────────────────────────────────────────────────
+function setStatus(mode, text) {
+  const dot  = document.getElementById('statusDot');
+  const span = document.getElementById('statusText');
+  dot.className  = 'dot ' + mode;
+  span.textContent = text;
+}
+
+function showError(msg) {
+  const b = document.getElementById('errorBanner');
+  b.style.display = 'block';
+  b.textContent   = '⚠ ' + msg;
+}
+
+function hideError() {
+  document.getElementById('errorBanner').style.display = 'none';
+}
+
+// ── METRICS ───────────────────────────────────────────────────────────────
+function fillMetrics(m) {
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    el.classList.remove('skeleton', 'metric-skel');
+    el.textContent = val;
+  };
+  set('m-sharpe', m.sharpe.toFixed(2));
+  set('m-r2',     m.r2.toFixed(3));
+  set('m-mdd',    (m.mdd * 100).toFixed(1) + '%');
+  set('m-rmse',   m.rmse.toFixed(3));
+  set('m-acc',    (m.acc * 100).toFixed(1) + '%');
+}
+
+// ── CORRELATION BARS ──────────────────────────────────────────────────────
+function fillCorr(corrs, pvalues) {
+  const list = document.getElementById('corrList');
+  list.innerHTML = '';
+  corrs.forEach((c, i) => {
+    const pv  = pvalues[c.feature] ?? 1;
+    const sig = pv < 0.05;
+    const pos = c.corr >= 0;
+    const pct = Math.min(Math.abs(c.corr) * 200, 100);
+    list.innerHTML += `
+      <div class="corr-row" style="animation:up .3s ${i*0.04}s both">
+        <div style="min-width:90px">
+          <div class="corr-name">${c.label}</div>
+        </div>
+        <div class="corr-track">
+          <div class="corr-fill ${pos ? 'pos':'neg'}" data-w="${pct}" style="width:0"></div>
+        </div>
+        <div class="corr-num ${pos ? 'pos':'neg'}">${c.corr > 0 ? '+' : ''}${c.corr.toFixed(3)}</div>
+        <span class="pval-tag ${sig ? 'pval-sig':'pval-ns'}">${sig ? 'p<.05':'n.s.'}</span>
+      </div>`;
+  });
+  // Animate bars after paint
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.corr-fill').forEach(el => {
+      el.style.width = el.dataset.w + '%';
+    });
+  });
+}
+
+// ── SIGNALS TABLE ─────────────────────────────────────────────────────────
+function fillSignals(signals) {
+  const wrap = document.getElementById('signalTable');
+  const rows = signals.map(s => {
+    const sigClass = s.signal === 'BUY' ? 'buy' : 'sell';
+    const pnlClass = s.pnl   >= 0      ? 'pos' : 'neg';
+    return `
+      <tr>
+        <td class="dim">${s.date}</td>
+        <td class="dim">${s.predicted > 0 ? '+' : ''}${s.predicted.toFixed(3)}</td>
+        <td>${s.actual > 0 ? '+' : ''}${s.actual.toFixed(3)}</td>
+        <td class="${sigClass}">${s.signal}</td>
+        <td class="${pnlClass}">${s.pnl > 0 ? '+' : ''}${s.pnl.toFixed(3)}</td>
+      </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `
+    <table class="sig-table">
+      <thead>
+        <tr>
+          <th>Date</th><th>Predicted</th><th>Actual</th><th>Signal</th><th>P&amp;L</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+// ── CHARTS ────────────────────────────────────────────────────────────────
+const CHART_OPTS = {
+  responsive: true, maintainAspectRatio: false,
+  interaction: { mode: 'index', intersect: false },
+  plugins: {
+    legend: { position: 'bottom', labels: { boxWidth: 18, padding: 14 } },
+    tooltip: {
+      backgroundColor: '#0E1318',
+      borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1, padding: 10,
+    }
+  },
+  scales: {
+    x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { maxTicksLimit: 8 } },
+    y: { grid: { color: 'rgba(255,255,255,0.04)' } }
+  }
+};
+
+function buildReturnChart(labels, actual, predicted) {
+  if (returnChart) { returnChart.destroy(); }
+  returnChart = new Chart(document.getElementById('returnChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Actual',    data: actual,    borderColor: '#00E5A0', borderWidth: 1.5, pointRadius: 0, tension: 0.25 },
+        { label: 'Predicted', data: predicted, borderColor: '#00B8FF', borderWidth: 1.5, borderDash: [4,3], pointRadius: 0, tension: 0.25 }
+      ]
+    },
+    options: {
+      ...CHART_OPTS,
+      scales: {
+        ...CHART_OPTS.scales,
+        y: { ...CHART_OPTS.scales.y, ticks: { callback: v => (v>0?'+':'') + v.toFixed(1) } }
+      }
+    }
+  });
+}
+
+function buildWealthChart(labels, wealth, bh) {
+  if (wealthChart) { wealthChart.destroy(); }
+  wealthChart = new Chart(document.getElementById('wealthChart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Signal Strategy', data: wealth,
+          borderColor: '#00E5A0', borderWidth: 2, pointRadius: 0, tension: 0.3,
+          fill: { target: 'origin', above: 'rgba(0,229,160,0.06)', below: 'rgba(255,77,106,0.06)' }
+        },
+        {
+          label: 'Buy & Hold', data: bh,
+          borderColor: '#6B7A8D', borderWidth: 1.5, borderDash: [4,3], pointRadius: 0, tension: 0.3
+        }
+      ]
+    },
+    options: {
+      ...CHART_OPTS,
+      scales: {
+        ...CHART_OPTS.scales,
+        y: { ...CHART_OPTS.scales.y, ticks: { callback: v => '$' + v.toFixed(0) } }
+      }
+    }
+  });
+}
+
+// ── RENDER ALL ────────────────────────────────────────────────────────────
+function renderData(data) {
+  fillMetrics(data.metrics.test);
+  fillCorr(data.correlations, data.pvalues);
+  fillSignals(data.signals);
+  buildReturnChart(data.chart.dates, data.chart.actual, data.chart.predicted);
+  buildWealthChart(data.chart.dates, data.chart.wealth, data.chart.bh_wealth);
+  document.getElementById('olsSummary').textContent = data.model_summary;
+  document.getElementById('testSizeBadge').textContent =
+    `test: ${data.test_size} days · train: ${data.train_size} days`;
+  document.getElementById('runHint').textContent =
+    `${data.features.length} features active`;
+
+  // Sync toggles to actual features used
+  state.features = new Set(data.features);
+  document.querySelectorAll('.toggle-item').forEach(el => {
+    el.classList.toggle('on', state.features.has(el.dataset.key));
+  });
+}
+
+// ── FETCH ─────────────────────────────────────────────────────────────────
+async function fetchBacktest(endpoint, body) {
+  hideError();
+  setStatus('loading', endpoint === '/api/refresh' ? 're-downloading…' : 'running model…');
+  document.getElementById('runBtn').disabled    = true;
+  document.getElementById('refreshBtn').disabled = true;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    });
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error);
+    renderData(json.data);
+    setStatus('', 'live · yfinance');
+    document.getElementById('statusDot').className = 'dot';
+  } catch (err) {
+    setStatus('error', 'error');
+    showError(err.message || 'Failed to contact backend. Is app.py running?');
+  } finally {
+    document.getElementById('runBtn').disabled    = false;
+    document.getElementById('refreshBtn').disabled = false;
+  }
+}
+
+function runWithFeatures() {
+  document.getElementById('runHint').textContent = 'fitting…';
+  fetchBacktest('/api/run', { features: [...state.features] });
+}
+
+function refreshData() {
+  fetchBacktest('/api/refresh');
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+buildToggles();
+fetchBacktest('/api/run');
+</script>
+</body>
+</html>
